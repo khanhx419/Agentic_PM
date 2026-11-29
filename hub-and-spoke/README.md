@@ -1,55 +1,60 @@
-# Demo Hub-and-Spoke / Governance trên LangGraph
+# Demo Hợp Nhất: Agentic SDLC Full 6 Pha & Hub-and-Spoke trên LangGraph
 
-Planner và Developer gọi Gemini thật. LangGraph điều phối; Python kiểm tra chức năng và quy tắc AST. Mã lỗi bị chặn, gửi phản hồi sửa, kiểm tra lại rồi chờ người dùng chấp nhận.
+Hệ thống hợp nhất cả **2 tầng kiến trúc Hub-and-Spoke** trong cùng một thư mục duy nhất:
+1. **Tầng Full SDLC 6 pha (`sdlc_engine/`, chuẩn Muhammad Awais 2026):** Nhận danh sách User Stories bất kỳ (`.json`, `.txt`, `.md`, `.csv`, `.docx`), điều phối qua `CoordinatorAgent` (Hub) và các Spoke (`StoryPlannerAgent`, `DeveloperAgent` FE/BE, `QaAgent`, `PmGovernanceAgent`), tính 3 chỉ số khoa học (`AV`, `SCR`, `GO`), xuất báo cáo 6 pha `BAO_CAO_SDLC_DELIVERABLES.md` và cho phép chạy thử trực tiếp giao diện React/TSX ngay trên trình duyệt (`/preview/<story_id>`).
+2. **Tầng Lõi LangGraph + AST (`workflow.py`, `governance.py`):** Đồ thị `StateGraph(RunState)` điều phối từng bước qua `coordinator`, `planner`, `developer`, `qa`, `governance`, `repair`, `accept`, `stop` cùng bộ phân tích tĩnh AST không dùng `exec()`.
 
-## Bắt đầu trên Windows
+---
 
-1. Có Python 3.11–3.13; máy đang kiểm thử dùng Python 3.13.
-2. Mở `cai-dat.cmd` một lần để tạo `.venv` và cài phiên bản LangGraph đã ghim. Cần mạng để tải thư viện.
-3. Mở `cau-hinh-api.cmd` để nhập Gemini key trên máy nếu chưa cấu hình. Không gửi key vào chat hoặc commit `.env`.
-4. Mở `start.cmd`, giữ cửa sổ server và mở http://127.0.0.1:8767/hub.
+## Bắt đầu nhanh trên Windows
 
-Nếu port đang dùng: chạy `.venv\Scripts\python.exe app.py --port 8768` từ thư mục này, rồi mở http://127.0.0.1:8768/hub.
+1. Có Python 3.11–3.13 (đã kiểm thử với Python 3.13).
+2. Mở `cai-dat.cmd` một lần để tạo `.venv` và cài đặt thư viện trong `requirements.txt` (`langgraph`, `pydantic`, `requests`).
+3. Mở `cau-hinh-api.cmd` để nhập `GEMINI_API_KEY` cục bộ vào `.env` (không gửi key vào chat hoặc commit lên GitHub).
+4. Mở `start.cmd`, sau đó truy cập **http://127.0.0.1:8767/hub** (hoặc chạy CLI qua `chay-cli-full-sdlc.cmd`).
 
-LangGraph là thư viện chạy local. Bước gọi Gemini cần mạng, có quota/chi phí theo tài khoản. AST/QA không gọi model. Không cần tài khoản LangSmith hay dịch vụ LangGraph Cloud.
+Nếu cổng 8767 đang bận:
+```powershell
+.venv\Scripts\python.exe app.py --port 8768
+```
 
-## Slide và nguồn tham khảo
+---
 
-- [Slide Hub-and-Spoke](tai-lieu/SLIDE-HUB-AND-SPOKE.html).
-- [Nguồn mã và phần bổ sung](tai-lieu/SOURCES-AND-CHANGES.md).
+## Cấu trúc mã nguồn hợp nhất
 
-## Code chính
+### 1. Lõi LangGraph & Giao tiếp Web (`hub-and-spoke/`)
+- `workflow.py`: Đồ thị `StateGraph(RunState)` với Hub `coordinator`, các Spoke (`planner`, `developer`, `qa`, `governance`, `repair`, `accept`, `stop`) và cổng cứng `gate_route`.
+- `governance.py`: Bộ quét tĩnh AST (`scan`, `redact_code`) chặn secret viết cứng, hàm nguy hiểm và chạy test qua `qa_worker.py`.
+- `pipeline.py`, `llm.py`, `store.py`, `config.py`: Định dạng prompt, gọi Gemini REST, lưu trạng thái SQLite, đọc `.env`.
+- `app.py` & `web/`: Web Server localhost (cung cấp giao diện chính `/hub`, API `/api/full-sdlc`, `/api/parse-file`, `/api/sessions`, `/api/next` và `/preview/<story_id>`).
 
-- `pipeline.py`: prompt, dữ liệu phiên, lớp giao tiếp tương thích với API.
-- `workflow.py`: StateGraph thật, Hub, các node và điều kiện chuyển bước.
-- `governance.py`: bộ quét AST và che secret trước khi gửi sửa.
-- `qa_worker.py`: bộ thông dịch AST giới hạn, 14 ca thử email.
-- `llm.py`: Gemini REST, JSON, lỗi quota/mạng, token và thời gian thực.
-- `app.py`, `store.py`, `web/`: HTTP local, lưu phiên, giao diện.
+### 2. Engine Full SDLC 6 Pha (`hub-and-spoke/sdlc_engine/`)
+- `core/coordinator.py`: `CoordinatorAgent` — Trục Hub điều phối vòng đời từng User Story và vòng lặp Self-Correction / Governance Remediation.
+- `agents/story_planner.py`: `StoryPlannerAgent` — Phân rã yêu cầu, phân loại `FRONTEND`/`BACKEND`, gán điểm Fibonacci.
+- `agents/developer_agent.py`: `DeveloperAgent` — Sinh code triển khai (`_impl.py` / `_impl.tsx`) và Unit Test (`_test.py` / `_test.tsx`) theo từng Story qua Gemini API (kèm fallback theo ngữ cảnh).
+- `agents/qa_agent.py` & `tools/test_runner.py`: Kiểm tra cú pháp, unit test, độ bao phủ coverage.
+- `agents/pm_governance.py` & `tools/security_scanner.py`: Kiểm toán SAST và luật kiến trúc theo 3 chế độ `OFF`, `BASIC`, `STRICT`.
+- `core/metrics_logger.py` & `tools/file_writer.py`: Tính KPIs (`AV`, `SCR`, `GO`) và xuất `output/BAO_CAO_SDLC_DELIVERABLES.md` đủ 6 pha.
+- `cli.py`: Điểm chạy dòng lệnh (`python -m sdlc_engine.cli --mode single --governance STRICT`).
 
-Nhập yêu cầu hoặc dùng mẫu trên trang rồi bấm **Chạy yêu cầu**. Giao diện gọi liên tiếp các bước của Hub và hiện kế hoạch, mã, kết quả kiểm tra cùng nhật ký. Nếu cần sửa, workflow tự thử lại trong giới hạn. Khi hai cổng đạt, người dùng xem mã và bấm chấp nhận.
+---
 
-## Kiểm thử và xem graph
+## Tài liệu & Slide đi kèm
+
+- [Giải thích chi tiết toàn bộ code](GIAI-THICH-TOAN-BO-CODE.md)
+- [Slide Hub-and-Spoke](tai-lieu/SLIDE-HUB-AND-SPOKE.html)
+- [Nguồn mã và phần bổ sung](tai-lieu/SOURCES-AND-CHANGES.md)
+- [Luận văn Muhammad Awais (2026)](tai-lieu/Governing-Agentic-AI-SDLC-Project-Management-Framework.pdf)
+
+---
+
+## Kiểm thử toàn bộ hệ thống
 
 ```powershell
 .venv\Scripts\python.exe -m unittest discover -s tests -v
 .venv\Scripts\python.exe export_graph.py
 ```
 
-Tests dùng model thay thế được gắn nhãn rõ, không tốn API. AST, QA và LangGraph chạy thật trong tests. `WORKFLOW.mmd` được xuất từ graph thực, không gọi Gemini hay dịch vụ vẽ ảnh. Dữ liệu tải JSON phiên có `engine` và `graph_steps` để xem đường đi thực tế.
-
-`requirements.txt` ghim LangGraph. `cai-dat.cmd` cài theo `requirements-lock.txt`, là bộ dependency đã kiểm thử trên máy. Nguồn tham khảo được cố định theo commit, xem `upstream-reference/manifest.json`.
-
-## Phạm vi và lỗi thường gặp
-
-- Một hàm Python `validate_email(email) -> bool`, tập con hỗ trợ được ghi trong prompt. Không có Python tùy ý, mạng, I/O hoặc helper function trong mã sinh.
-- QA dùng worker timeout và bộ thông dịch AST giới hạn; không phải Docker sandbox. PASS không chứng nhận mọi mặt an toàn.
-- Governance là quy tắc Python, không phải model đánh giá an toàn. Mọi bản sửa phải kiểm tra lại, tối đa 3 lần sửa.
-- Người dùng xác nhận sau khi hai cổng đạt; không merge/deploy thật. Lỗi API không được thay bằng dữ liệu mô phỏng.
-- Thiếu LangGraph: chạy lại `cai-dat.cmd`. Không chạy nhầm Python ngoài `.venv` khi kiểm thử.
-- Thiếu key: chạy `cau-hinh-api.cmd`, tải lại trang. 429: chạm quota. 404: model không khả dụng, cập nhật cấu hình model. Không tự đổi provider hoặc bật billing.
-- Lỗi khi sinh mã: đọc phản hồi và thử lại đúng bước. Không sửa kết quả kiểm tra để biến FAIL thành PASS.
-
-## Kết quả kiểm tra
-
-Xem [VERIFICATION.md](tai-lieu/VERIFICATION.md): 19 tests, kiểm tra giao diện và hai luồng Gemini thật qua LangGraph.
+Bao gồm:
+- Bộ test LangGraph + AST (`tests/test_system.py`, `tests/test_workflow.py`).
+- Bộ test Full SDLC 6 pha & công thức KPI (`tests/test_governance_suite.py`).

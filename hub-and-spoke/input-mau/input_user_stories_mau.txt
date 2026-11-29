@@ -1,0 +1,6 @@
+- Tạo API Backend đăng ký và đăng nhập người dùng bằng FastAPI với xác thực email và JWT token
+- Xây dựng giao diện Form đăng nhập bằng React có kiểm tra định dạng email và hiển thị thông báo lỗi
+- Cài đặt mã hóa mật khẩu bằng bcrypt và đọc khóa bí mật từ biến môi trường (không viết cứng secret)
+- Xây dựng giao diện hiển thị trạng thái xác nhận và lỗi mạng cho người dùng
+- Viết dịch vụ truy vấn cơ sở dữ liệu người dùng bằng câu lệnh tham số hóa chống SQL Injection
+- Lưu trữ phiên đăng nhập an toàn và điều hướng người dùng tới trang Dashboard

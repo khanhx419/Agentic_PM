@@ -1,9 +1,9 @@
 # BÁO CÁO KỸ THUẬT VÀ GIẢI THÍCH CHI TIẾT MÃ NGUỒN HỆ THỐNG HUB-AND-SPOKE
 
 > **Chuyên đề Kỹ thuật Phần mềm (KTPM)**  
-> **Chủ đề:** Mô hình Kiến trúc Điều phối Đa Tác tử (Multi-Agent Orchestration) với LangGraph và Kiểm soát An toàn (Governance & Policy Gate)  
-> **Mã nguồn hệ thống:** `Bo-thuyet-trinh/02-Agentic-PM/hub-and-spoke/`  
-> **Giao diện Demo:** `http://127.0.0.1:8767/hub`
+> **Chủ đề:** Mô hình Kiến trúc Điều phối Đa Tác tử (Hub-and-Spoke Governance) với LangGraph, AST SAST và Vòng đời SDLC 6 Pha  
+> **Mã nguồn hệ thống (hợp nhất):** `Du-an-Hub-and-Spoke/hub-and-spoke/`  
+> **Giao diện Demo:** `http://127.0.0.1:8767/hub` (và Live Preview giao diện tại `/preview/<story_id>`)
 
 ---
 
@@ -144,10 +144,21 @@ Xây dựng máy chủ HTTP Threading độc lập, bảo mật cao:
   - Chỉ phục vụ trên địa chỉ `127.0.0.1` hoặc `localhost` (chặn toàn bộ truy cập từ mạng ngoài).
   - Tích hợp tiêu chuẩn Content Security Policy (CSP), chặn `iframe` (chống Clickjacking với `X-Frame-Options: DENY`), chống đánh cắp MIME type (`nosniff`).
   - Sử dụng Token phiên ứng dụng (`X-App-Token`) để xác thực mọi request POST.
-- **Các API chính:**
+- Các API chính:
   - `GET /api/config`: Trả về thông số model và trạng thái đã cấu hình API key hay chưa.
-  - `POST /api/sessions`: Khởi tạo một phiên làm việc mới khi người dùng gửi prompt.
-  - `POST /api/next`: Điểm kích hoạt bước tiếp theo của đồ thị. Sử dụng cơ chế `lock(sid)` để nếu người dùng nhấn nút nhiều lần liên tiếp, hệ thống sẽ trả về mã `409 Conflict` thay vì làm lỗi dữ liệu.
+  - `POST /api/parse-file`: Trích xuất văn bản từ tệp Word (`.docx`) trên server để nạp User Stories từ mọi định dạng.
+  - `POST /api/full-sdlc`: Thực thi toàn bộ quy trình **SDLC 6 pha** qua module nội bộ `sdlc_engine.cli` (chuẩn Muhammad Awais 2026) và trả về bảng đặc tả 6 pha, mã nguồn `_impl`/`_test`, KPIs (`AV`, `SCR`, `GO`) và báo cáo `.md`.
+  - `GET /preview/<story_id>`: Biên dịch và chạy thử trực tiếp tệp giao diện React/TSX (`output/stories/<story_id>_impl.tsx`) vừa được sinh ra ngay trên trình duyệt.
+  - `POST /api/sessions` & `POST /api/next`: Điều phối từng bước trên đồ thị LangGraph (`workflow.py`), dùng cơ chế `lock(sid)` để tuần tự hóa yêu cầu (tránh xung đột trạng thái).
+
+### 4.10. Module Full SDLC 6 Pha: thư mục `sdlc_engine/`
+Hợp nhất toàn bộ pipeline SDLC đa tác tử vào bên trong `hub-and-spoke/sdlc_engine/`:
+- `core/coordinator.py` (`CoordinatorAgent`): Hub điều phối vòng đời từng Story, quản lý Self-Correction Loop và Governance Remediation Loop, bảo đảm nguyên tắc **No-Merge Constraint**.
+- `agents/story_planner.py` (`StoryPlannerAgent`): Phân rã Epic thành các User Stories, gắn nhãn `FRONTEND`/`BACKEND` và điểm Fibonacci.
+- `agents/developer_agent.py` (`DeveloperAgent`): Sinh đồng thời mã nguồn triển khai và Unit Test theo từng Story qua Gemini API (kèm fallback theo ngữ cảnh).
+- `agents/qa_agent.py` & `tools/test_runner.py`: Kiểm tra cú pháp, unit test và coverage.
+- `agents/pm_governance.py` & `tools/security_scanner.py`: Kiểm toán bảo mật SAST theo 3 chế độ `OFF`, `BASIC`, `STRICT`.
+- `core/metrics_logger.py` & `tools/file_writer.py`: Tính toán `AV`, `SCR`, `GO` và xuất báo cáo `output/BAO_CAO_SDLC_DELIVERABLES.md` đủ 6 pha (SRS, Thiết kế kiến trúc, Mã nguồn, Ma trận kiểm thử QA, Kiểm toán Governance, KPIs & Audit Log).
 
 ---
 

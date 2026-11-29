@@ -1,8 +1,10 @@
-## Hub-and-Spoke / Governance — demo hiện tại
+## Hub-and-Spoke / Full SDLC Governance — Hệ thống hợp nhất hiện tại
 
-- [Chạy demo Hub-and-Spoke](hub-and-spoke/README.md).
-- [Nguồn mã và phần bổ sung](hub-and-spoke/tai-lieu/SOURCES-AND-CHANGES.md).
-- [Slide Hub-and-Spoke](hub-and-spoke/tai-lieu/SLIDE-HUB-AND-SPOKE.html).
+- **[Chạy Web Demo & Full SDLC (6 pha)](hub-and-spoke/README.md)** — Giao diện hợp nhất tại `http://127.0.0.1:8767/hub` (nạp file User Stories bất kỳ, xuất báo cáo `.md`, chạy thử trực tiếp giao diện React/TSX `/preview/<story_id>`).
+- **[Giải thích chi tiết toàn bộ mã nguồn](hub-and-spoke/GIAI-THICH-TOAN-BO-CODE.md)**.
+- **[Nguồn mã và phần bổ sung](hub-and-spoke/tai-lieu/SOURCES-AND-CHANGES.md)**.
+- **[Slide Hub-and-Spoke](hub-and-spoke/tai-lieu/SLIDE-HUB-AND-SPOKE.html)**.
+- **[Luận văn tham khảo gốc (Muhammad Awais, 2026)](hub-and-spoke/tai-lieu/Governing-Agentic-AI-SDLC-Project-Management-Framework.pdf)**.
 
 ---
 

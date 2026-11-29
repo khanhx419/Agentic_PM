@@ -6,6 +6,8 @@
 2. **Nguồn triển khai tham khảo:** LangChain/LangGraph Code Assistant và Graph API chính thức. Dùng làm nền tổ chức state, node, conditional edge và vòng sinh–kiểm tra–sửa.
 3. **Bản demo của học viên:** kết hợp nền LangGraph với Planner, Developer, QA, bộ quét AST, xác nhận, lưu phiên và giao diện riêng.
 
+4. **Mở rộng Full SDLC 6 pha (`sdlc_engine/`):** Bổ sung và hợp nhất module `sdlc_engine/` (chạy cùng Web UI tại `/api/full-sdlc` và xem trước giao diện `/preview/<story_id>`) để trình diễn trọn vẹn 6 pha SDLC theo nghiên cứu của Muhammad Awais (2026) — từ SRS/Backlog, Thiết kế kiến trúc, Sinh code FE/BE + Unit Test theo từng Story qua Gemini, Ma trận QA, Kiểm toán Governance 3 chế độ (`OFF`, `BASIC`, `STRICT`), đến đo 3 chỉ số `AV`, `SCR`, `GO` và xuất báo cáo `.md`.
+
 Không nói “tìm được code của luận văn”. Không nói “fork nguyên bản Code Assistant” vì đây là bản triển khai điều chỉnh theo pattern, không phải toàn bộ notebook được đưa vào chạy.
 
 ## Nguồn có thể mở đối chiếu

@@ -61,9 +61,8 @@ def make_server(port=8767, model=None, store=None):
             # Lấy danh sách 6 User Stories mẫu (Muhammad Awais 2026)
             if parsed.path == '/api/sample-stories':
                 candidates = [
-                    ROOT.parent.parent / 'input_user_stories_mau.json',
                     ROOT / 'input-mau' / 'input_user_stories_mau.json',
-                    ROOT.parent.parent / 'Du-an-Smart-PMS-AI' / 'input_user_stories_mau.json',
+                    ROOT.parent.parent / 'input_user_stories_mau.json',
                 ]
                 for sample_file in candidates:
                     if sample_file.is_file():
@@ -81,12 +80,11 @@ def make_server(port=8767, model=None, store=None):
 
             # Chạy thử trực tiếp mã Frontend (.tsx) vừa được Hub-and-Spoke sinh ra (không cần sửa code)
             if parsed.path.startswith('/preview/'):
-                import re, html as html_lib, subprocess
+                import re, html as html_lib, shutil, subprocess
                 story_id = parsed.path[len('/preview/'):].strip('/')
                 if not re.fullmatch(r'[A-Za-z0-9_-]+', story_id):
                     return self.send(400, {'error': 'Story ID không hợp lệ.'})
-                smart_dir = (ROOT.parent.parent / 'Du-an-Smart-PMS-AI' / 'backend').resolve()
-                tsx_file = smart_dir / 'output' / 'stories' / f'{story_id}_impl.tsx'
+                tsx_file = ROOT / 'output' / 'stories' / f'{story_id}_impl.tsx'
                 if not tsx_file.is_file():
                     return self.send(404, {'error': f'Không tìm thấy tệp giao diện {story_id}_impl.tsx.'})
                 raw_code = tsx_file.read_text(encoding='utf-8', errors='replace')
@@ -99,22 +97,13 @@ def make_server(port=8767, model=None, store=None):
                 comp_match = re.search(r'(?:function|const|let|var|class)\s+([A-Z][A-Za-z0-9_]*)', clean_code)
                 comp_name = comp_match.group(1) if comp_match else 'LoginForm'
 
-                # Biên dịch TSX -> JS thuần (React.createElement) ngay trên server bằng esbuild nội bộ
+                # Nếu máy có esbuild CLI thì biên dịch luôn trên server; nếu không dùng Babel 7.24.7 classic JSX trên trình duyệt
                 compiled_js = None
-                esbuild_dir = (ROOT.parent.parent / 'Du-an-Smart-PMS-AI' / 'frontend' / 'node_modules' / 'esbuild').resolve()
-                if esbuild_dir.is_dir():
+                esbuild_bin = shutil.which('esbuild')
+                if esbuild_bin:
                     try:
-                        node_script = (
-                            f"const esbuild = require({json.dumps(str(esbuild_dir))});"
-                            "let s=''; process.stdin.setEncoding('utf8');"
-                            "process.stdin.on('data', c => s += c);"
-                            "process.stdin.on('end', () => {"
-                            "  const r = esbuild.transformSync(s, {loader:'tsx', jsx:'transform', jsxFactory:'React.createElement', jsxFragment:'React.Fragment'});"
-                            "  process.stdout.write(r.code);"
-                            "});"
-                        )
                         proc = subprocess.run(
-                            ['node', '-e', node_script],
+                            [esbuild_bin, '--loader=tsx', '--jsx=transform', '--jsx-factory=React.createElement', '--jsx-fragment=React.Fragment'],
                             input=clean_code, capture_output=True, text=True, encoding='utf-8', timeout=10
                         )
                         if proc.returncode == 0 and proc.stdout.strip():
@@ -297,25 +286,22 @@ def make_server(port=8767, model=None, store=None):
                     tests = qa(code) if isinstance(code, str) and 0 < len(code) <= 12000 else {'pass': False, 'cases': [], 'error': 'Mã không hợp lệ.'}
                     return self.send(200, {'governance': gate, 'qa': tests, 'accepted': gate['pass'] and tests['pass'], 'model_calls': 0})
 
-                # Chạy toàn bộ vòng đời SDLC (Chuẩn Muhammad Awais 2026)
+                # Chạy toàn bộ vòng đời SDLC (Chuẩn Muhammad Awais 2026) — chạy ngay trong sdlc_engine/
                 if self.path == '/api/full-sdlc':
                     epic = data.get('epic') or "Create a user login page with email validation"
                     mode = (data.get('governance_mode') or "STRICT").upper()
                     custom_stories = data.get('custom_stories')
 
                     import sys, subprocess, os
-                    from pathlib import Path
 
-                    smart_dir = (ROOT.parent.parent / 'Du-an-Smart-PMS-AI' / 'backend').resolve()
-                    main_py = str(smart_dir / 'main.py')
                     py_bin = sys.executable
+                    output_dir = ROOT / 'output'
+                    output_dir.mkdir(parents=True, exist_ok=True)
 
-                    cmd = [py_bin, main_py, '--mode', 'single', '--governance', mode, '--epic', epic]
+                    cmd = [py_bin, '-m', 'sdlc_engine.cli', '--mode', 'single', '--governance', mode, '--epic', epic]
 
-                    temp_stories_file = None
                     if custom_stories:
-                        (smart_dir / 'output').mkdir(parents=True, exist_ok=True)
-                        temp_stories_file = str(smart_dir / 'output' / '_temp_custom_stories.json')
+                        temp_stories_file = str(output_dir / '_temp_custom_stories.json')
                         with open(temp_stories_file, 'w', encoding='utf-8') as f:
                             json.dump(custom_stories, f, ensure_ascii=False)
                         cmd.extend(['--stories-file', temp_stories_file])
@@ -326,12 +312,11 @@ def make_server(port=8767, model=None, store=None):
                         env['GEMINI_API_KEY'] = cfg['key']
                     if cfg.get('model'):
                         env['GEMINI_MODEL'] = cfg['model']
-                    p = subprocess.run(cmd, cwd=str(smart_dir), env=env, capture_output=True, text=True, encoding='utf-8', errors='replace')
+                    p = subprocess.run(cmd, cwd=str(ROOT), env=env, capture_output=True, text=True, encoding='utf-8', errors='replace')
                     if p.returncode != 0:
                         err_detail = (p.stderr or '').strip() or (p.stdout or '').strip()
                         return self.send(500, {'error': f'Lỗi khi chạy SDLC: {err_detail}'})
 
-                    output_dir = smart_dir / 'output'
                     aggregates_file = output_dir / 'aggregates.json'
                     events_file = output_dir / 'events.json'
                     report_file = output_dir / 'BAO_CAO_SDLC_DELIVERABLES.md'
@@ -351,7 +336,7 @@ def make_server(port=8767, model=None, store=None):
                         stories_data = []
                         stories_source = custom_stories
                         if not stories_source:
-                            sample_json = smart_dir.parent / 'input_user_stories_mau.json'
+                            sample_json = ROOT / 'input-mau' / 'input_user_stories_mau.json'
                             if sample_json.is_file():
                                 stories_source = json.loads(sample_json.read_text(encoding='utf-8'))
 

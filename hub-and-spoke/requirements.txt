@@ -1,1 +1,3 @@
 langgraph==1.2.19
+pydantic>=2.8.0
+requests>=2.32.0
