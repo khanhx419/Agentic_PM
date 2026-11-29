@@ -119,14 +119,21 @@ class DeveloperAgent:
         return code, tests
 
     def _apply_local_fix(self, code: str, fix_instructions: str) -> str:
+        # Frontend là TSX chạy trên trình duyệt: không được chèn os.getenv (Python) vào đây
+        if self.role == "FRONTEND":
+            jwt_env = '(typeof process !== "undefined" && process.env.REACT_APP_JWT_SECRET_KEY) || ""'
+            key_env = '(typeof process !== "undefined" && process.env.REACT_APP_SECRET_KEY) || ""'
+        else:
+            jwt_env = 'os.getenv("JWT_SECRET_KEY", "fallback_dev_key")'
+            key_env = 'os.getenv("APP_SECRET_KEY", "")'
         fixed = re.sub(
-            r'JWT_SECRET\s*=\s*["\'][^"\']+["\']',
-            'JWT_SECRET = os.getenv("JWT_SECRET_KEY", "fallback_dev_key")',
+            r'(?i)(jwt_secret)(\s*=\s*)["\'][^"\']+["\']',
+            lambda m: m.group(1) + m.group(2) + jwt_env,
             code,
         )
         fixed = re.sub(
-            r'(?i)(api[_-]?key|secret|auth_token)\s*=\s*["\'][a-zA-Z0-9_\-]{8,}["\']',
-            r'\1 = os.getenv("APP_SECRET_KEY", "")',
+            r'(?i)(api[_-]?key|secret|auth_token)(\s*=\s*)["\'][a-zA-Z0-9_\-]{8,}["\']',
+            lambda m: m.group(1) + m.group(2) + key_env,
             fixed,
         )
         if f"// Refactored:" not in fixed and f"# Refactored:" not in fixed:
@@ -147,8 +154,9 @@ class DeveloperAgent:
                 "Generate a COMPLETE, SELF-CONTAINED, INTERACTIVE React component tailored STRICTLY to the user story's actual feature "
                 "(do NOT generate a Login form unless the story explicitly asks for login/authentication!). "
                 "STRICT RULES:\n"
-                "1. Only use `import React, { useState } from 'react';` (you may also import `useEffect`). NO third-party libraries (no lucide-react, no axios, no react-router, no external CSS).\n"
-                "2. Export ONE named PascalCase function component matching the story (e.g. `export function BookingForm({ onSuccess }) { ... }`).\n"
+                "1. Only import from 'react' (e.g. `import React, { useState, useEffect, Component } from 'react';`) and import EVERY React API you use. NO third-party libraries (no lucide-react, no axios, no react-router, no external CSS).\n"
+                "2. Export ONE named PascalCase function component matching the story (e.g. `export function BookingForm({ onSuccess }) { ... }`), declared LAST in the file after any helper components (e.g. an ErrorBoundary). "
+                "It MUST render correctly with ZERO props: every prop is optional with a safe default. Do not navigate with window.location; show the next screen with React state instead.\n"
                 "3. Style beautifully with Tailwind CSS dark theme (`bg-slate-900`, `border-slate-800`, `text-white`, `bg-blue-600`, etc.) and Vietnamese/English labels matching the story's language.\n"
                 "4. Make it genuinely interactive in standalone preview (working state, form inputs/lists/actions, validation, clear success/error feedback, realistic sample data if it's a list/table/dashboard).\n"
                 "5. Also generate `tests`: a Jest / React Testing Library test suite with at least 3 `it(...)` test cases.\n"

@@ -12,6 +12,7 @@ from pipeline import initial
 from workflow import run_step as advance
 from governance import scan, qa
 from store import Store
+from preview import build_preview_html, load_story_code
 
 # Server phục vụ Web UI và điều phối LangGraph trên localhost
 def make_server(port=8767, model=None, store=None):
@@ -78,150 +79,21 @@ def make_server(port=8767, model=None, store=None):
                 except ValueError as error:
                     return self.send(404, {'error': str(error)})
 
-            # Chạy thử trực tiếp mã Frontend (.tsx) vừa được Hub-and-Spoke sinh ra (không cần sửa code)
+            # Chạy thử trực tiếp mã Frontend (.tsx) do Hub-and-Spoke sinh ra (không sửa mã gốc)
             if parsed.path.startswith('/preview/'):
-                import re, html as html_lib, shutil, subprocess
+                import re
                 story_id = parsed.path[len('/preview/'):].strip('/')
                 if not re.fullmatch(r'[A-Za-z0-9_-]+', story_id):
                     return self.send(400, {'error': 'Story ID không hợp lệ.'})
-                tsx_file = ROOT / 'output' / 'stories' / f'{story_id}_impl.tsx'
-                if not tsx_file.is_file():
-                    return self.send(404, {'error': f'Không tìm thấy tệp giao diện {story_id}_impl.tsx.'})
-                raw_code = tsx_file.read_text(encoding='utf-8', errors='replace')
-
-                # Tiền xử lý import/export trong bộ nhớ (KHÔNG sửa tệp gốc trên đĩa)
-                clean_code = re.sub(r'^\s*import\s+[\s\S]*?from\s+[\'"][^\'"]+[\'"]\s*;?\s*$', '', raw_code, flags=re.M)
-                clean_code = re.sub(r'^\s*import\s+[\'"][^\'"]+[\'"]\s*;?\s*$', '', clean_code, flags=re.M)
-                clean_code = re.sub(r'^\s*export\s+default\s+', '', clean_code, flags=re.M)
-                clean_code = re.sub(r'^\s*export\s+(?=(?:async\s+)?(?:function|const|let|var|class)\b)', '', clean_code, flags=re.M)
-                comp_match = re.search(r'(?:function|const|let|var|class)\s+([A-Z][A-Za-z0-9_]*)', clean_code)
-                comp_name = comp_match.group(1) if comp_match else 'LoginForm'
-
-                # Nếu máy có esbuild CLI thì biên dịch luôn trên server; nếu không dùng Babel 7.24.7 classic JSX trên trình duyệt
-                compiled_js = None
-                esbuild_bin = shutil.which('esbuild')
-                if esbuild_bin:
-                    try:
-                        proc = subprocess.run(
-                            [esbuild_bin, '--loader=tsx', '--jsx=transform', '--jsx-factory=React.createElement', '--jsx-fragment=React.Fragment'],
-                            input=clean_code, capture_output=True, text=True, encoding='utf-8', timeout=10
-                        )
-                        if proc.returncode == 0 and proc.stdout.strip():
-                            compiled_js = proc.stdout
-                    except Exception:
-                        compiled_js = None
-
-                safe_compiled_json = json.dumps(compiled_js).replace('</', '<\\/') if compiled_js is not None else 'null'
-                safe_clean_json = json.dumps(clean_code).replace('</', '<\\/')
-                safe_comp_name = json.dumps(comp_name)
-                babel_tag = '' if compiled_js is not None else '<script src="https://unpkg.com/@babel/standalone@7.24.7/babel.min.js"></script>'
-                title_esc = html_lib.escape(story_id)
-                preview_html = f"""<!doctype html>
-<html lang="vi">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Live Preview · {title_esc}_impl.tsx</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js" crossorigin></script>
-  <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js" crossorigin></script>
-  {babel_tag}
-</head>
-<body class="min-h-screen bg-slate-950 text-slate-100 flex flex-col items-center justify-center p-4">
-  <div id="root" class="w-full max-w-2xl"></div>
-  <script>
-    (function() {{
-      const precompiled = {safe_compiled_json};
-      const cleanCode = {safe_clean_json};
-      const compName = {safe_comp_name};
-      const origFetch = window.fetch;
-      window.fetch = async function(url, options) {{
-        if (typeof url === 'string' && (url.startsWith('/api') || url.includes('/login') || url.includes('/auth'))) {{
-          await new Promise(r => setTimeout(r, 450));
-          let body = {{}};
-          try {{ body = JSON.parse(options && options.body || '{{}}'); }} catch(e) {{}}
-          return {{
-            ok: true,
-            status: 200,
-            json: async () => ({{
-              token: 'jwt_demo_' + Math.random().toString(36).slice(2, 10),
-              message: 'Thành công (Mock API)',
-              user: {{ email: body.email || 'user@example.com' }}
-            }})
-          }};
-        }}
-        return origFetch.apply(this, arguments);
-      }};
-
-      try {{
-        let compiled = precompiled;
-        if (!compiled) {{
-          compiled = Babel.transform(cleanCode, {{
-            filename: '{title_esc}_impl.tsx',
-            presets: [['react', {{ runtime: 'classic', pragma: 'React.createElement', pragmaFrag: 'React.Fragment' }}], 'typescript']
-          }}).code;
-        }}
-
-        const R = window.React;
-        const Comp = new Function(
-          'React', 'useState', 'useEffect', 'useRef', 'useMemo', 'useCallback', 'Fragment',
-          compiled + '\\n;return (typeof ' + compName + ' !== "undefined" ? ' + compName + ' : null);'
-        )(R, R.useState, R.useEffect, R.useRef, R.useMemo, R.useCallback, R.Fragment);
-
-        class ErrorBoundary extends R.Component {{
-          constructor(props) {{ super(props); this.state = {{ err: null }}; }}
-          static getDerivedStateFromError(err) {{ return {{ err }}; }}
-          render() {{
-            if (this.state.err) {{
-              return R.createElement('div', {{ className: 'p-4 bg-rose-950 border border-rose-800 rounded-xl text-rose-200 text-xs' }},
-                R.createElement('b', null, 'Lỗi render giao diện: '), String(this.state.err.message || this.state.err));
-            }}
-            return this.props.children;
-          }}
-        }}
-
-        function PreviewShell() {{
-          const [result, setResult] = R.useState(null);
-          return R.createElement('div', {{ className: 'space-y-4' }},
-            R.createElement('div', {{ className: 'text-center' }},
-              R.createElement('span', {{ className: 'text-xs font-semibold px-3 py-1 rounded-full bg-blue-950 text-blue-300 border border-blue-800' }}, 'Live Preview · Mã gốc từ Hub-and-Spoke'),
-              R.createElement('h1', {{ className: 'text-lg font-bold mt-2' }}, '{title_esc}_impl.tsx')
-            ),
-            result
-              ? R.createElement('div', {{ className: 'p-5 bg-slate-900 border border-emerald-700 rounded-xl space-y-2 text-sm' }},
-                  R.createElement('div', {{ className: 'text-emerald-400 font-bold' }}, '✅ Thao tác thành công!'),
-                  R.createElement('div', {{ className: 'text-xs text-slate-300 break-all' }}, 'Kết quả trả về: ', R.createElement('code', {{ className: 'text-blue-400' }}, String(result))),
-                  R.createElement('button', {{
-                    onClick: () => setResult(null),
-                    className: 'w-full py-2 mt-2 bg-slate-800 hover:bg-slate-700 rounded text-xs font-semibold'
-                  }}, 'Thử lại')
-                )
-              : Comp
-                ? R.createElement(Comp, {{
-                    onLoginSuccess: (tok) => setResult(tok),
-                    onSuccess: (val) => setResult(val || 'OK'),
-                    onLoginError: (err) => console.log('Error:', err)
-                  }})
-                : R.createElement('div', {{ className: 'p-4 bg-rose-950 border border-rose-800 rounded text-rose-200 text-sm' }}, 'Không tìm thấy React Component trong tệp.')
-          );
-        }}
-
-        ReactDOM.createRoot(document.getElementById('root')).render(
-          R.createElement(ErrorBoundary, null, R.createElement(PreviewShell))
-        );
-      }} catch (err) {{
-        document.getElementById('root').innerHTML =
-          '<div class="p-4 bg-rose-950 border border-rose-800 rounded-xl text-rose-200 text-xs"><b>Lỗi chạy thử:</b> ' + String(err.message || err) + '</div>';
-      }}
-    }})();
-  </script>
-</body>
-</html>"""
-                body = preview_html.encode('utf-8')
+                raw_code = load_story_code(ROOT, story_id)
+                if raw_code is None:
+                    return self.send(404, {'error': f'Không tìm thấy mã giao diện của {story_id} ({story_id}_impl.tsx).'})
+                body = build_preview_html(story_id, raw_code).encode('utf-8')
                 self.send_response(200)
                 self.send_header('Content-Type', 'text/html; charset=utf-8')
                 self.send_header('Content-Length', str(len(body)))
                 self.send_header('Cache-Control', 'no-store')
+                self.send_header('X-Content-Type-Options', 'nosniff')
                 self.end_headers()
                 try:
                     self.wfile.write(body)
